@@ -1,0 +1,52 @@
+# Levanta los tres servicios del proyecto: db, backend y frontend
+# Primer arranque: docker compose up --build | Borrar datos: docker compose down -v
+# Frontend en http://localhost:5173 | Backend en http://localhost:8000 | MySQL en localhost:3307
+
+services:
+
+  # Base de datos MySQL
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: TFG_DB
+    ports:
+      - "3307:3306"   # Puerto 3307 en local para no chocar con un MySQL ya instalado
+    volumes:
+      - db_data:/var/lib/mysql   # Persiste los datos aunque el contenedor se reinicie
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Backend Laravel (PHP + Apache)
+  backend:
+    build:
+      context: ..                              # El contexto es la raíz de TFG/
+      dockerfile: contenedores/backend/Dockerfile
+    ports:
+      - "8000:80"
+    environment:
+      DB_HOST: db        # Nombre del servicio de base de datos en la red Docker
+      DB_PORT: 3306
+      DB_DATABASE: TFG_DB
+      DB_USERNAME: root
+      DB_PASSWORD: root
+    restart: on-failure   # Se reinicia automáticamente si falla al arrancar antes que la BD
+    depends_on:
+      db:
+        condition: service_healthy   # Espera a que MySQL esté listo antes de arrancar
+
+  # Frontend React (Nginx sirviendo el build de Vite)
+  frontend:
+    build:
+      context: ..
+      dockerfile: contenedores/frontend/Dockerfile
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  db_data:
